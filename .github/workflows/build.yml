@@ -6,18 +6,33 @@ on:
   pull_request:
   workflow_dispatch:   # bisa dijalankan manual dari tab Actions
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Ambil kode
         uses: actions/checkout@v4
 
-      # Otomatis menemukan folder proyek (kalau zip diunggah dengan folder di dalamnya)
+      # Kalau yang diunggah ke repo cuma file .zip, ekstrak otomatis di sini
+      - name: Ekstrak zip proyek (jika perlu)
+        run: |
+          if [ ! -f settings.gradle.kts ] && [ ! -f settings.gradle ]; then
+            z=$(find . -maxdepth 2 -name "*.zip" -not -path "./.git/*" | head -1)
+            if [ -n "$z" ]; then
+              echo "Mengekstrak $z"
+              unzip -o -q "$z" -x ".github/*"
+            fi
+          fi
+
+      # Otomatis menemukan folder proyek (kalau ada folder tambahan di dalamnya)
       - name: Cari folder proyek
         id: proj
         run: |
-          f=$(find . -maxdepth 3 \( -name settings.gradle.kts -o -name settings.gradle \) -not -path "*/node_modules/*" | head -1)
+          f=$(find . -maxdepth 3 \( -name settings.gradle.kts -o -name settings.gradle \) -not -path "./.git/*" | head -1)
           if [ -z "$f" ]; then echo "settings.gradle(.kts) tidak ditemukan. Struktur repo:"; find . -maxdepth 3 -not -path "./.git/*" | head -50; exit 1; fi
           d=$(dirname "$f")
           echo "Folder proyek: $d"
@@ -31,6 +46,8 @@ jobs:
 
       - name: Pasang Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
       - name: Pasang Gradle
         uses: gradle/actions/setup-gradle@v4
