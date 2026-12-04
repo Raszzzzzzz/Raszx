@@ -1,0 +1,60 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:   # bisa dijalankan manual dari tab Actions
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@v4
+
+      # Otomatis menemukan folder proyek (kalau zip diunggah dengan folder di dalamnya)
+      - name: Cari folder proyek
+        id: proj
+        run: |
+          f=$(find . -maxdepth 3 \( -name settings.gradle.kts -o -name settings.gradle \) -not -path "*/node_modules/*" | head -1)
+          if [ -z "$f" ]; then echo "settings.gradle(.kts) tidak ditemukan. Struktur repo:"; find . -maxdepth 3 -not -path "./.git/*" | head -50; exit 1; fi
+          d=$(dirname "$f")
+          echo "Folder proyek: $d"
+          echo "dir=$d" >> "$GITHUB_OUTPUT"
+
+      - name: Pasang JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Pasang Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Pasang Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Build APK debug
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          if [ -f gradlew ]; then chmod +x gradlew; ./gradlew assembleDebug --stacktrace --no-daemon;
+          else gradle assembleDebug --stacktrace --no-daemon; fi
+
+      - name: Unggah APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RaszxDock-debug-apk
+          path: ${{ steps.proj.outputs.dir }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Unggah laporan error (jika gagal)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-reports
+          path: ${{ steps.proj.outputs.dir }}/app/build/reports
+          if-no-files-found: ignore
+          
